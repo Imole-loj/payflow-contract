@@ -43,8 +43,8 @@
 //! | `withdrawal_cosigner` | 0 | 0 | 1 (WithdrawalCosigner) | 0 | |
 //! | `set_large_withdrawal_threshold` | 1 (Admin) | 1 (LargeWithdrawalThreshold) | 0 | 0 | Admin only (#433) |
 //! | `large_withdrawal_threshold` | 1 (LargeWithdrawalThreshold) | 0 | 0 | 0 | |
-//! | `debit` | 1 (Subscription) | 0 | 2 (Balance, SpendLimit/Window) | 2 (Balance, SpendWindow) | Subscription only, extends persistent TTLs |
-//! | `debit_split` | 1 (Subscription) | 0 | 2 (Balance, SpendLimit/Window) | 2 (Balance, SpendWindow) | Subscription only, extends persistent TTLs |
+//! | `debit` | 1 (Subscription) | 0 | 2–4 (Balance, ReservedTotal, Reserved, SpendLimit/Window) | 1–4 (Balance, SpendWindow, Reserved, ReservedTotal) | Subscription only, one balance read-modify-write (#213); extends persistent TTLs |
+//! | `debit_split` | 1 (Subscription) | 0 | 2–4 (Balance, ReservedTotal, Reserved, SpendLimit/Window) | 1–4 (Balance, SpendWindow, Reserved, ReservedTotal) | Subscription only, one balance read-modify-write (#213); extends persistent TTLs |
 //! | `balance` | 0 | 0 | 1 (Balance) | 0 | |
 //! | `balances` | 0 | 0 | 1–20 (Balance) | 0 | At most 20 tokens; fails with TooManyTokens over cap |
 //! | `top_up_target` | 0 | 0 | 3 (Balance, ReservedTotal, Reserved) | 0 | |
@@ -62,6 +62,19 @@
 //! | `accept_admin` | 2 (Admin, PendingAdmin) | 1 (Admin) | 0 | 0 | Removes PendingAdmin; extends instance TTL |
 //! | `admin` | 1 (Admin) | 0 | 0 | 0 | |
 //! | `upgrade_wasm` | 1 (Admin) | 0 | 0 | 0 | Extends instance TTL |
+//!
+//! ### Debit storage reads (#213)
+//!
+//! `debit`, `debit_split` and the mandate debit paths settle through one
+//! `spend`: it reads `Balance` once, `ReservedTotal` once and (when a mandate is
+//! given) `Reserved` once, then reuses those values for the balance check, the
+//! spend limit, the reserve draw-down and the final write. Before #213 the same
+//! call read `Balance` twice and, for mandate debits, read `Reserved` and
+//! `ReservedTotal` twice (once in `spendable`, once to draw the reserve down).
+//! A mandate debit with a spend limit configured therefore falls from six
+//! persistent reads of these keys (Balance ×2, Reserved ×2, ReservedTotal ×2)
+//! to three (Balance, Reserved, ReservedTotal once each). Each removed read is
+//! one persistent storage access saved from the Soroban operation budget.
 
 #![no_std]
 #![deny(missing_docs)]
@@ -2420,6 +2433,11 @@ mod contract {
         /// balance. Checks the spendable amount and the spend limit before
         /// writing anything, then draws `mandate_id`'s reserve down first so
         /// the invariant `reserved_total <= balance` keeps holding.
+        ///
+        /// The balance and reserve entries are read once and reused for the
+        /// check, the reserve draw-down and the write (#213). `debit` and
+        /// `debit_split` used to read the same Balance key twice, and mandate
+        /// debits read Reserved and ReservedTotal twice as well.
         fn spend(
             env: &Env,
             user: &Address,
@@ -2427,15 +2445,17 @@ mod contract {
             mandate_id: Option<u64>,
             total: i128,
         ) -> Result<i128, Error> {
-            if Self::spendable(env, user, token, mandate_id) < total {
+            let balance = Self::read_balance(env, user, token);
+            let reserved_total = Self::read_reserved_total(env, user, token);
+            let own = mandate_id.map_or(0, |id| Self::read_reserved(env, user, token, id));
+            let spendable = balance - reserved_total + Self::counted_reserve(own, reserved_total);
+            if spendable < total {
                 return Err(Error::InsufficientBalance);
             }
 
             Self::apply_spend_limit(env, user, token, total)?;
 
             if let Some(id) = mandate_id {
-                let own = Self::read_reserved(env, user, token, id);
-                let reserved_total = Self::read_reserved_total(env, user, token);
                 let from_reserve = Self::counted_reserve(own, reserved_total).min(total);
                 if from_reserve > 0 {
                     Self::write_reserved(env, user, token, id, own - from_reserve);
@@ -2443,7 +2463,7 @@ mod contract {
                 }
             }
 
-            let new_balance = Self::read_balance(env, user, token) - total;
+            let new_balance = balance - total;
             // The payout invariant (#443): whatever the reserve bookkeeping
             // says, a debit can never take more than the user's own balance,
             // because the shortfall would be paid from other users' deposits.
