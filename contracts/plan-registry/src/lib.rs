@@ -25,6 +25,7 @@
 //! | `set_plan_pre_charge_notice` | 0 | 0 | 1 (Plan) | 1 (PlanPreChargeNotice) | Merchant auth (#437) |
 //! | `pre_charge_notice_ledgers` | 0 | 0 | 2 (Plan, PlanPreChargeNotice) | 0 | Refreshes TTLs on access |
 //! | `set_plan_partial_charge` | 0 | 0 | 1 (Plan) | 1 (Plan) | Merchant auth (#429) |
+//! | `set_plan_max_subscribers` | 0 | 0 | 1 (Plan) | 1 (Plan) | Merchant auth (#214); extends persistent TTL |
 //! | `delete_plan` | 1 (SubscriptionContract) | 0 | ≤4 (Plan, index slots) | ≤10 removed | Merchant auth (#428); also cancels one page of mandates in the subscription contract |
 //! | `set_plan_name` | 0 | 0 | 1 (Plan) | 1 (Plan) | Extends persistent TTL |
 //! | `set_plan_minimum_commitment` | 0 | 0 | 1 (Plan) | 1 (PlanMinimumCommitment) | Extends persistent TTL |
@@ -90,9 +91,10 @@ pub use error::Error;
 pub use events::{
     ContractUpgraded, MerchantOwnershipProposed, MerchantPlanTransferred, PlanCategoriesSet,
     PlanChargesPausedChanged, PlanCreated, PlanDeleted, PlanExpired, PlanExpirySet,
-    PlanGracePeriodSet, PlanMetadataUpdated, PlanMinimumCommitmentSet, PlanOwnershipProposed,
-    PlanPartialChargeSet, PlanPreChargeNoticeSet, PlanRenamed, PlanSetupFeeSet, PlanStatusChanged,
-    PlanSuccessorSet, PlanTransferred, PlanTrialPeriodSet, PlansCreated, ProfileUpdated,
+    PlanGracePeriodSet, PlanMaxSubscribersSet, PlanMetadataUpdated, PlanMinimumCommitmentSet,
+    PlanOwnershipProposed, PlanPartialChargeSet, PlanPreChargeNoticeSet, PlanRenamed,
+    PlanSetupFeeSet, PlanStatusChanged, PlanSuccessorSet, PlanTagsSet, PlanTransferred,
+    PlanTrialPeriodSet, PlansCreated, ProfileUpdated,
 };
 pub use interfaces::SubscriptionContractClient;
 pub use payflow_shared::ContractHealth;
@@ -164,15 +166,15 @@ mod contract {
         contract, contractimpl, Address, BytesN, ContractExecutable, ContractHealth,
         ContractUpgraded, DataKey, Env, Error, MerchantOwnershipProposed, MerchantPlanTransferred,
         Plan, PlanCategoriesSet, PlanChargeTerms, PlanChargesPausedChanged, PlanCore, PlanCreated,
-        PlanDeleted, PlanExpired, PlanExpirySet, PlanGracePeriodSet, PlanListing, PlanMeta,
-        PlanMetadata, PlanMetadataUpdated, PlanMinimumCommitmentSet, PlanOwnershipProposed,
-        PlanParams, PlanPartialChargeSet, PlanPreChargeNoticeSet, PlanRenamed, PlanSetupFeeSet,
-        PlanStatusChanged, PlanSuccessorSet, PlanTransferred, PlanTrialPeriodSet, PlansCreated,
-        Profile, ProfileUpdated, String, SubscriptionContractClient, Symbol, UpgradeRecord, Vec,
-        INSTANCE_BUMP, INSTANCE_THRESHOLD, MAX_BATCH_PLANS, MAX_CATEGORIES, MAX_CATEGORY_LEN,
-        MAX_DESCRIPTION_LEN, MAX_KEEPER_BPS, MAX_NAME_LEN, MAX_PAGE, MAX_PRE_CHARGE_NOTICE_LEDGERS,
-        MAX_REFERRAL_BPS, MAX_TERMS_LEN, MAX_URL_LEN, MIN_CHARGE_AMOUNT, MIN_PERIOD, PERSIST_BUMP,
-        PERSIST_THRESHOLD,
+        PlanDeleted, PlanExpired, PlanExpirySet, PlanGracePeriodSet, PlanListing,
+        PlanMaxSubscribersSet, PlanMeta, PlanMetadata, PlanMetadataUpdated,
+        PlanMinimumCommitmentSet, PlanOwnershipProposed, PlanParams, PlanPartialChargeSet,
+        PlanPreChargeNoticeSet, PlanRenamed, PlanSetupFeeSet, PlanStatusChanged, PlanSuccessorSet,
+        PlanTagsSet, PlanTransferred, PlanTrialPeriodSet, PlansCreated, Profile, ProfileUpdated,
+        String, SubscriptionContractClient, Symbol, UpgradeRecord, Vec, INSTANCE_BUMP,
+        INSTANCE_THRESHOLD, MAX_BATCH_PLANS, MAX_CATEGORIES, MAX_CATEGORY_LEN, MAX_DESCRIPTION_LEN,
+        MAX_KEEPER_BPS, MAX_NAME_LEN, MAX_PAGE, MAX_PRE_CHARGE_NOTICE_LEDGERS, MAX_REFERRAL_BPS,
+        MAX_TERMS_LEN, MAX_URL_LEN, MIN_CHARGE_AMOUNT, MIN_PERIOD, PERSIST_BUMP, PERSIST_THRESHOLD,
     };
     use payflow_common::{load_instance_or_err, load_or_err};
 
@@ -514,6 +516,83 @@ mod contract {
             Ok(())
         }
 
+        /// Replace a plan's discovery tags, for example `saas`, `media` or
+        /// `services`. Tags are the same merchant-defined list as
+        /// [`set_plan_categories`](Self::set_plan_categories); this alias makes
+        /// the tag wording explicit and emits [`PlanTagsSet`].
+        ///
+        /// Each tag is 1 to [`MAX_CATEGORY_LEN`] bytes of ASCII letters,
+        /// digits and hyphens, and a plan carries at most [`MAX_CATEGORIES`]
+        /// distinct tags. Matching is exact and case-sensitive.
+        ///
+        /// # Auth
+        /// Requires authorization from `merchant`.
+        ///
+        /// # Events
+        /// Emits [`PlanTagsSet`].
+        ///
+        /// # Errors
+        /// Returns the same errors as
+        /// [`set_plan_categories`](Self::set_plan_categories).
+        pub fn set_plan_tags(
+            env: Env,
+            merchant: Address,
+            plan_id: u64,
+            tags: Vec<String>,
+        ) -> Result<(), Error> {
+            payflow_common::validate_address(&env, &merchant, Error::InvalidAddress)?;
+            merchant.require_auth();
+            Self::validate_categories(&tags)?;
+
+            let mut plan = Self::read_plan(&env, plan_id).ok_or(Error::PlanNotFound)?;
+            if plan.merchant != merchant {
+                return Err(Error::NotPlanOwner);
+            }
+
+            plan.categories = tags.clone();
+            Self::write_plan(&env, &plan);
+
+            PlanTagsSet {
+                merchant,
+                plan_id,
+                tags,
+            }
+            .publish(&env);
+            Ok(())
+        }
+
+        /// The discovery tags a merchant attached to a plan. Reads the same
+        /// list as `get_plan(plan_id).categories`.
+        ///
+        /// # Auth
+        /// None.
+        ///
+        /// # Errors
+        /// Returns [`Error::PlanNotFound`] if the plan does not exist.
+        pub fn plan_tags(env: Env, plan_id: u64) -> Result<Vec<String>, Error> {
+            let plan = Self::read_plan(&env, plan_id).ok_or(Error::PlanNotFound)?;
+            Ok(plan.categories)
+        }
+
+        /// Listing rows for plans that carry `tag`, in the same order and
+        /// paging as [`list_plans`](Self::list_plans).
+        ///
+        /// Matching is exact and case-sensitive. `start_id` is the first plan
+        /// ID in the window (0 is read as 1) and `limit` is capped at
+        /// [`MAX_PAGE`]. A page can hold fewer rows than `limit` when some
+        /// plans in the window do not carry the tag.
+        ///
+        /// # Auth
+        /// None.
+        pub fn list_plans_by_tag(
+            env: Env,
+            tag: String,
+            start_id: u64,
+            limit: u32,
+        ) -> Vec<PlanListing> {
+            Self::list_plans(env, start_id, limit, Some(tag))
+        }
+
         /// Allow or forbid partial charges on a plan (#429).
         ///
         /// While allowed, a due charge the subscriber's vault cannot fully
@@ -555,6 +634,54 @@ mod contract {
                 merchant,
                 plan_id,
                 allow_partial_charge,
+            }
+            .publish(&env);
+            Ok(())
+        }
+
+        /// Set, change or remove the most mandates that may be open on a plan
+        /// at once (#214). `0` removes the cap.
+        ///
+        /// The subscription contract reads the cap at every sign-up, and at
+        /// every `upgrade` onto the plan, and refuses with its `PlanFull`
+        /// error once that many mandates are open. Paused and past-due
+        /// mandates hold their seat; a cancelled, ended or completed one
+        /// frees it.
+        ///
+        /// A cap below the number of mandates already open is accepted and
+        /// closes none of them: they keep charging on their frozen terms, and
+        /// the plan takes no new subscriber until enough of them have closed.
+        ///
+        /// # Auth
+        /// Requires authorization from `merchant`.
+        ///
+        /// # Events
+        /// Emits [`PlanMaxSubscribersSet`].
+        ///
+        /// # Errors
+        /// Returns [`Error::PlanNotFound`] if the plan does not exist, or
+        /// [`Error::NotPlanOwner`] if `merchant` does not own it.
+        pub fn set_plan_max_subscribers(
+            env: Env,
+            merchant: Address,
+            plan_id: u64,
+            max_subscribers: u32,
+        ) -> Result<(), Error> {
+            payflow_common::validate_address(&env, &merchant, Error::InvalidAddress)?;
+            merchant.require_auth();
+
+            let mut plan: Plan = Self::read_plan(&env, plan_id).ok_or(Error::PlanNotFound)?;
+            if plan.merchant != merchant {
+                return Err(Error::NotPlanOwner);
+            }
+
+            plan.max_subscribers = max_subscribers;
+            Self::write_plan(&env, &plan);
+
+            PlanMaxSubscribersSet {
+                merchant,
+                plan_id,
+                max_subscribers,
             }
             .publish(&env);
             Ok(())
@@ -731,6 +858,8 @@ mod contract {
             p.remove(&DataKey::PlanExpiryLedger(plan_id));
             p.remove(&DataKey::PlanExpiryNotified(plan_id));
             p.remove(&DataKey::PlanMetadata(plan_id));
+            p.remove(&DataKey::PlanTrialPeriod(plan_id));
+            p.remove(&DataKey::PlanSetupFee(plan_id));
 
             // The plan's details travel with the call: the subscription
             // contract cannot read them back, because Soroban forbids
