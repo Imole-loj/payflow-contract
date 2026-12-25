@@ -8025,9 +8025,7 @@ fn set_subscription_contract_requires_admin_auth() {
     let subscription = Address::generate(&env);
 
     env.set_auths(&[]);
-    assert!(client
-        .try_set_subscription_contract(&subscription)
-        .is_err());
+    assert!(client.try_set_subscription_contract(&subscription).is_err());
 
     env.mock_all_auths();
     client.set_subscription_contract(&subscription);

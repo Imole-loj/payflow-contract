@@ -15,55 +15,55 @@
 //!
 //! | Entry point | Instance reads | Instance writes | Persistent reads | Persistent writes | Notes |
 //! |---|---|---|---|---|---|
-//! | `__constructor` | 0 | 2 (Admin, ReserveCapBps) | 0 | 0 | Extends instance TTL |
+//! | `__constructor` | 0 | 2 (Admin, `ReserveCapBps`) | 0 | 0 | Extends instance TTL |
 //! | `set_subscription` | 1 (Admin) | 1 (Subscription) | 0 | 0 | Admin only, extends instance TTL |
-//! | `set_allowlist_enabled` | 1 (Admin) | 1 (AllowlistEnabled) | 0 | 0 | Admin only, extends instance TTL |
-//! | `set_token_allowed` | 1 (Admin) | 0 | 0 | 1 (TokenAllowed) | Admin only, extends persistent TTL |
-//! | `set_allowed_tokens` | 1 (Admin) | 0 | 0 | 1 (AllowedTokens) | Admin only (#421), extends persistent TTL |
-//! | `allowed_tokens` | 0 | 0 | 1 (AllowedTokens) | 0 | |
-//! | `set_trusted_vault` | 1 (Admin) | 0 | 0 | 1 (TrustedVault) | Admin only (#485), extends persistent TTL |
-//! | `trusted_vault` | 0 | 0 | 1 (TrustedVault) | 0 | |
-//! | `transfer_between_vaults` | 1 (Admin) | 0 | 2 (Balance, PeerAdmin) | 2 (Balance, OperationWindow) | Owner auth, single atomic cross-vault move (#485) |
-//! | `credit_from_vault` | 1 (Admin) | 0 | 2 (TrustedVault, Balance) | 1 (Balance) | Peer vault only, same-owner check (#485) |
-//! | `set_deposit_cap` | 1 (Admin) | 0 | 0 | 1 (DepositCap) | Admin only, extends persistent TTL |
-//! | `deposit` | 0 | 0 | 2 (Balance, DepositCap) | 1 (Balance) | Extends persistent TTL; token transfer |
-//! | `deposit_for` | 0 | 0 | 3 (Operator, Balance, DepositCap) | 1 (Balance) | Designated operator only (#431); extends persistent TTL; token transfer |
+//! | `set_allowlist_enabled` | 1 (Admin) | 1 (`AllowlistEnabled`) | 0 | 0 | Admin only, extends instance TTL |
+//! | `set_token_allowed` | 1 (Admin) | 0 | 0 | 1 (`TokenAllowed`) | Admin only, extends persistent TTL |
+//! | `set_allowed_tokens` | 1 (Admin) | 0 | 0 | 1 (`AllowedTokens`) | Admin only (#421), extends persistent TTL |
+//! | `allowed_tokens` | 0 | 0 | 1 (`AllowedTokens`) | 0 | |
+//! | `set_trusted_vault` | 1 (Admin) | 0 | 0 | 1 (`TrustedVault`) | Admin only (#485), extends persistent TTL |
+//! | `trusted_vault` | 0 | 0 | 1 (`TrustedVault`) | 0 | |
+//! | `transfer_between_vaults` | 1 (Admin) | 0 | 2 (Balance, `PeerAdmin`) | 2 (Balance, `OperationWindow`) | Owner auth, single atomic cross-vault move (#485) |
+//! | `credit_from_vault` | 1 (Admin) | 0 | 2 (`TrustedVault`, Balance) | 1 (Balance) | Peer vault only, same-owner check (#485) |
+//! | `set_deposit_cap` | 1 (Admin) | 0 | 0 | 1 (`DepositCap`) | Admin only, extends persistent TTL |
+//! | `deposit` | 0 | 0 | 2 (Balance, `DepositCap`) | 1 (Balance) | Extends persistent TTL; token transfer |
+//! | `deposit_for` | 0 | 0 | 3 (Operator, Balance, `DepositCap`) | 1 (Balance) | Designated operator only (#431); extends persistent TTL; token transfer |
 //! | `set_operator` | 0 | 0 | 0 | 1 (Operator) | Subscriber auth (#431) |
 //! | `operator` | 0 | 0 | 1 (Operator) | 0 | |
-//! | `withdraw` | 1 (MinBalance) | 0 | 1 (Balance) | 1 (Balance) | Extends persistent TTL; token transfer |
-//! | `withdraw_to` | 1 (MinBalance) | 0 | 1 (Balance) | 1 (Balance) | Extends persistent TTL; token transfer |
-//! | `set_min_balance` | 1 (Admin) | 1 (MinBalance) | 0 | 0 | Admin only (#432), extends instance TTL |
-//! | `min_balance` | 1 (MinBalance) | 0 | 0 | 0 | |
-//! | `set_snapshot_interval` | 1 (Admin) | 1 (SnapshotIntervalLedgers) | 0 | 0 | Admin only (#481), extends instance TTL |
-//! | `snapshot_interval` | 1 (SnapshotIntervalLedgers) | 0 | 0 | 0 | |
-//! | `get_balance_at` / `balance_snapshot_at` | 0 | 0 | 0 | 0 | One temporary read (BalanceSnapshots) (#481) |
+//! | `withdraw` | 1 (`MinBalance`) | 0 | 1 (Balance) | 1 (Balance) | Extends persistent TTL; token transfer |
+//! | `withdraw_to` | 1 (`MinBalance`) | 0 | 1 (Balance) | 1 (Balance) | Extends persistent TTL; token transfer |
+//! | `set_min_balance` | 1 (Admin) | 1 (`MinBalance`) | 0 | 0 | Admin only (#432), extends instance TTL |
+//! | `min_balance` | 1 (`MinBalance`) | 0 | 0 | 0 | |
+//! | `set_snapshot_interval` | 1 (Admin) | 1 (`SnapshotIntervalLedgers`) | 0 | 0 | Admin only (#481), extends instance TTL |
+//! | `snapshot_interval` | 1 (`SnapshotIntervalLedgers`) | 0 | 0 | 0 | |
+//! | `get_balance_at` / `balance_snapshot_at` | 0 | 0 | 0 | 0 | One temporary read (`BalanceSnapshots`) (#481) |
 //! | `withdraw_all` | 0 | 0 | 1 (Balance) | 1 (Balance) | Extends persistent TTL; token transfer |
-//! | `set_withdrawal_cosigner` | 0 | 0 | 1 (WithdrawalCosigner) | 1 (WithdrawalCosigner) | Subscriber auth, plus the current co-signer's when replacing one (#433) |
-//! | `remove_withdrawal_cosigner` | 0 | 0 | 1 (WithdrawalCosigner) | 1 (removes WithdrawalCosigner) | Subscriber and co-signer auth (#433) |
-//! | `withdrawal_cosigner` | 0 | 0 | 1 (WithdrawalCosigner) | 0 | |
-//! | `set_large_withdrawal_threshold` | 1 (Admin) | 1 (LargeWithdrawalThreshold) | 0 | 0 | Admin only (#433) |
-//! | `large_withdrawal_threshold` | 1 (LargeWithdrawalThreshold) | 0 | 0 | 0 | |
-//! | `debit` | 1 (Subscription) | 0 | 2–4 (Balance, ReservedTotal, Reserved, SpendLimit/Window) | 1–4 (Balance, SpendWindow, Reserved, ReservedTotal) | Subscription only, one balance read-modify-write (#213); extends persistent TTLs |
-//! | `debit_split` | 1 (Subscription) | 0 | 2–4 (Balance, ReservedTotal, Reserved, SpendLimit/Window) | 1–4 (Balance, SpendWindow, Reserved, ReservedTotal) | Subscription only, one balance read-modify-write (#213); extends persistent TTLs |
+//! | `set_withdrawal_cosigner` | 0 | 0 | 1 (`WithdrawalCosigner`) | 1 (`WithdrawalCosigner`) | Subscriber auth, plus the current co-signer's when replacing one (#433) |
+//! | `remove_withdrawal_cosigner` | 0 | 0 | 1 (`WithdrawalCosigner`) | 1 (removes `WithdrawalCosigner`) | Subscriber and co-signer auth (#433) |
+//! | `withdrawal_cosigner` | 0 | 0 | 1 (`WithdrawalCosigner`) | 0 | |
+//! | `set_large_withdrawal_threshold` | 1 (Admin) | 1 (`LargeWithdrawalThreshold`) | 0 | 0 | Admin only (#433) |
+//! | `large_withdrawal_threshold` | 1 (`LargeWithdrawalThreshold`) | 0 | 0 | 0 | |
+//! | `debit` | 1 (Subscription) | 0 | 2–4 (Balance, `ReservedTotal`, Reserved, SpendLimit/Window) | 1–4 (Balance, `SpendWindow`, Reserved, `ReservedTotal`) | Subscription only, one balance read-modify-write (#213); extends persistent TTLs |
+//! | `debit_split` | 1 (Subscription) | 0 | 2–4 (Balance, `ReservedTotal`, Reserved, SpendLimit/Window) | 1–4 (Balance, `SpendWindow`, Reserved, `ReservedTotal`) | Subscription only, one balance read-modify-write (#213); extends persistent TTLs |
 //! | `balance` | 0 | 0 | 1 (Balance) | 0 | |
-//! | `balances` | 0 | 0 | 1–20 (Balance) | 0 | At most 20 tokens; fails with TooManyTokens over cap |
-//! | `top_up_target` | 0 | 0 | 3 (Balance, ReservedTotal, Reserved) | 0 | |
-//! | `committed_vs_free_balance` | 0 | 0 | 2 (Balance, ReservedTotal) | 0 | |
-//! | `allowlist_enabled` | 1 (AllowlistEnabled) | 0 | 0 | 0 | |
-//! | `token_allowed` | 0 | 0 | 1 (TokenAllowed) | 0 | |
-//! | `can_deposit` | 1 (AllowlistEnabled) | 0 | 1 (TokenAllowed) | 0 | |
+//! | `balances` | 0 | 0 | 1–20 (Balance) | 0 | At most 20 tokens; fails with `TooManyTokens` over cap |
+//! | `top_up_target` | 0 | 0 | 3 (Balance, `ReservedTotal`, Reserved) | 0 | |
+//! | `committed_vs_free_balance` | 0 | 0 | 2 (Balance, `ReservedTotal`) | 0 | |
+//! | `allowlist_enabled` | 1 (`AllowlistEnabled`) | 0 | 0 | 0 | |
+//! | `token_allowed` | 0 | 0 | 1 (`TokenAllowed`) | 0 | |
+//! | `can_deposit` | 1 (`AllowlistEnabled`) | 0 | 1 (`TokenAllowed`) | 0 | |
 //! | `subscription` | 1 (Subscription) | 0 | 0 | 0 | |
-//! | `deposit_cap` | 0 | 0 | 1 (DepositCap) | 0 | |
-//! | `set_spend_limit` | 0 | 0 | 0 | 1–2 (SpendLimit, SpendWindow) | User auth, extends persistent TTL |
-//! | `set_reserve` | 0 | 0 | 3 (Reserved, ReservedTotal, Balance) | 2 (Reserved, ReservedTotal) | Replaces one reserve |
-//! | `set_reserves` | 0 | 0 | N+2 (Reserved, ReservedTotal, Balance) | N+1 (Reserved, ReservedTotal) | One aggregate total write and one event per mandate |
-//! | `spend_limit` | 0 | 0 | 1 (SpendLimit) | 0 | |
-//! | `emergency_withdraw` | 1 (Admin) | 0 | 1–2 (ReservedTotal, ReservedMandates) | 1+ (clears Reserved keys) | Admin only, releases all reserves |
+//! | `deposit_cap` | 0 | 0 | 1 (`DepositCap`) | 0 | |
+//! | `set_spend_limit` | 0 | 0 | 0 | 1–2 (`SpendLimit`, `SpendWindow`) | User auth, extends persistent TTL |
+//! | `set_reserve` | 0 | 0 | 3 (Reserved, `ReservedTotal`, Balance) | 2 (Reserved, `ReservedTotal`) | Replaces one reserve |
+//! | `set_reserves` | 0 | 0 | N+2 (Reserved, `ReservedTotal`, Balance) | N+1 (Reserved, `ReservedTotal`) | One aggregate total write and one event per mandate |
+//! | `spend_limit` | 0 | 0 | 1 (`SpendLimit`) | 0 | |
+//! | `emergency_withdraw` | 1 (Admin) | 0 | 1–2 (`ReservedTotal`, `ReservedMandates`) | 1+ (clears Reserved keys) | Admin only, releases all reserves |
 //! | `pause` | 1 (Admin) | 1 (Paused) | 0 | 0 | Admin only (#204), extends instance TTL |
 //! | `unpause` | 1 (Admin) | 1 (Paused) | 0 | 0 | Admin only (#204), extends instance TTL |
 //! | `paused` | 0 | 0 | 1 (Paused) | 0 | |
-//! | `propose_admin` | 1 (Admin) | 1 (PendingAdmin) | 0 | 0 | Extends instance TTL |
-//! | `accept_admin` | 2 (Admin, PendingAdmin) | 1 (Admin) | 0 | 0 | Removes PendingAdmin; extends instance TTL |
+//! | `propose_admin` | 1 (Admin) | 1 (`PendingAdmin`) | 0 | 0 | Extends instance TTL |
+//! | `accept_admin` | 2 (Admin, `PendingAdmin`) | 1 (Admin) | 0 | 0 | Removes `PendingAdmin`; extends instance TTL |
 //! | `admin` | 1 (Admin) | 0 | 0 | 0 | |
 //! | `upgrade_wasm` | 1 (Admin) | 0 | 0 | 0 | Extends instance TTL |
 //!
@@ -76,8 +76,8 @@
 //! call read `Balance` twice and, for mandate debits, read `Reserved` and
 //! `ReservedTotal` twice (once in `spendable`, once to draw the reserve down).
 //! A mandate debit with a spend limit configured therefore falls from six
-//! persistent reads of these keys (Balance ×2, Reserved ×2, ReservedTotal ×2)
-//! to three (Balance, Reserved, ReservedTotal once each). Each removed read is
+//! persistent reads of these keys (Balance ×2, Reserved ×2, `ReservedTotal` ×2)
+//! to three (Balance, Reserved, `ReservedTotal` once each). Each removed read is
 //! one persistent storage access saved from the Soroban operation budget.
 
 #![no_std]
@@ -2549,7 +2549,7 @@ mod contract {
         /// The balance and reserve entries are read once and reused for the
         /// check, the reserve draw-down and the write (#213). `debit` and
         /// `debit_split` used to read the same Balance key twice, and mandate
-        /// debits read Reserved and ReservedTotal twice as well.
+        /// debits read Reserved and `ReservedTotal` twice as well.
         fn spend(
             env: &Env,
             user: &Address,

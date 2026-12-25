@@ -1712,7 +1712,8 @@ fn deposit_for_accumulates_against_the_cap_and_rejects_overflow_without_moving_f
     h.vault.set_operator(&subscriber, &Some(operator.clone()));
     h.vault.set_deposit_cap(&subscriber, &h.token, &5_000);
 
-    h.vault.deposit_for(&operator, &subscriber, &h.token, &4_000);
+    h.vault
+        .deposit_for(&operator, &subscriber, &h.token, &4_000);
     assert_eq!(h.vault.balance(&subscriber, &h.token), 4_000);
     assert_eq!(
         h.vault
@@ -1726,7 +1727,8 @@ fn deposit_for_accumulates_against_the_cap_and_rejects_overflow_without_moving_f
     assert_eq!(h.token_client.balance(&h.vault_id), 4_000);
 
     // The deposit that lands exactly on the cap is accepted.
-    h.vault.deposit_for(&operator, &subscriber, &h.token, &1_000);
+    h.vault
+        .deposit_for(&operator, &subscriber, &h.token, &1_000);
     assert_eq!(h.vault.balance(&subscriber, &h.token), 5_000);
     assert_eq!(h.token_client.balance(&operator), 5_000);
 }
@@ -1741,7 +1743,8 @@ fn deposit_and_deposit_for_share_one_cap_per_subscriber_and_token() {
 
     // The cap is on the subscriber's total balance, whichever path adds it.
     h.vault.deposit(&subscriber, &h.token, &3_000);
-    h.vault.deposit_for(&operator, &subscriber, &h.token, &2_000);
+    h.vault
+        .deposit_for(&operator, &subscriber, &h.token, &2_000);
     assert_eq!(h.vault.balance(&subscriber, &h.token), 5_000);
 
     assert_eq!(
@@ -1749,7 +1752,8 @@ fn deposit_and_deposit_for_share_one_cap_per_subscriber_and_token() {
         Err(Ok(Error::DepositCapExceeded))
     );
     assert_eq!(
-        h.vault.try_deposit_for(&operator, &subscriber, &h.token, &1),
+        h.vault
+            .try_deposit_for(&operator, &subscriber, &h.token, &1),
         Err(Ok(Error::DepositCapExceeded))
     );
     assert_eq!(h.vault.balance(&subscriber, &h.token), 5_000);
@@ -1767,7 +1771,8 @@ fn deposit_for_cap_of_zero_is_unlimited() {
 
     h.vault.set_deposit_cap(&subscriber, &h.token, &1_000);
     h.vault.set_deposit_cap(&subscriber, &h.token, &0);
-    h.vault.deposit_for(&operator, &subscriber, &h.token, &10_000);
+    h.vault
+        .deposit_for(&operator, &subscriber, &h.token, &10_000);
     assert_eq!(h.vault.balance(&subscriber, &h.token), 10_000);
     assert_eq!(h.vault.deposit_cap(&subscriber, &h.token), 0);
 }
@@ -1793,7 +1798,8 @@ fn rejected_deposits_and_deposit_for_calls_do_not_consume_the_operation_budget()
     }
     // Only accepted deposits count against the budget, so both paths still work.
     h.vault.deposit(&subscriber, &h.token, &3_000);
-    h.vault.deposit_for(&operator, &subscriber, &h.token, &2_000);
+    h.vault
+        .deposit_for(&operator, &subscriber, &h.token, &2_000);
     assert_eq!(h.vault.balance(&subscriber, &h.token), 5_000);
 }
 
