@@ -6207,6 +6207,71 @@ fn unpause_rejects_non_admin() {
 }
 
 #[test]
+fn pause_requires_admin_auth() {
+    let h = setup();
+    let admin = h.vault.admin();
+    // Drop the blanket mock: pausing must carry the admin's authorization.
+    h.env.set_auths(&[]);
+    assert!(h.vault.try_pause(&admin).is_err());
+    assert!(!h.vault.paused());
+}
+
+#[test]
+fn unpause_requires_admin_auth() {
+    let h = setup();
+    let admin = h.vault.admin();
+    h.vault.pause(&admin);
+    h.env.set_auths(&[]);
+    assert!(h.vault.try_unpause(&admin).is_err());
+    assert!(h.vault.paused());
+}
+
+#[test]
+fn set_trusted_vault_requires_admin_auth() {
+    let h = setup();
+    let admin = h.vault.admin();
+    let (peer_id, _peer) = setup_peer_vault(&h, &admin);
+    // Drop the blanket mock: trusting a peer vault is an admin action.
+    h.env.set_auths(&[]);
+    assert!(h.vault.try_set_trusted_vault(&peer_id, &true).is_err());
+    assert!(!h.vault.trusted_vault(&peer_id));
+}
+
+#[test]
+fn transfer_between_vaults_requires_the_user_auth() {
+    let h = setup();
+    let admin = h.vault.admin();
+    let (peer_id, peer) = setup_peer_vault(&h, &admin);
+    let user = funded_user(&h, 10_000);
+    h.vault.set_trusted_vault(&peer_id, &true);
+    peer.set_trusted_vault(&h.vault_id, &true);
+    h.vault.deposit(&user, &h.token, &5_000);
+    // Drop the blanket mock: moving a user's funds needs the user's signature.
+    h.env.set_auths(&[]);
+    assert!(h
+        .vault
+        .try_transfer_between_vaults(&user, &h.token, &peer_id, &2_000)
+        .is_err());
+    assert_eq!(h.vault.balance(&user, &h.token), 5_000);
+}
+
+#[test]
+fn credit_from_vault_requires_the_from_vault_auth() {
+    let h = setup();
+    let admin = h.vault.admin();
+    let (peer_id, _peer) = setup_peer_vault(&h, &admin);
+    let user = funded_user(&h, 10_000);
+    h.vault.set_trusted_vault(&peer_id, &true);
+    // Drop the blanket mock: a credit must carry the source vault's auth.
+    h.env.set_auths(&[]);
+    assert!(h
+        .vault
+        .try_credit_from_vault(&peer_id, &user, &h.token, &1_000)
+        .is_err());
+    assert_eq!(h.vault.balance(&user, &h.token), 0);
+}
+
+#[test]
 fn duplicate_pause_is_rejected() {
     let h = setup();
     let admin = h.vault.admin();
